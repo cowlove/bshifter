@@ -9,7 +9,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.support import expected_conditions 
 from selenium.webdriver.common.by import By
 from selenium.common.exceptions import TimeoutException
-from multiprocessing import Process
+import multiprocessing
 import time
 import os
 
@@ -25,7 +25,9 @@ import traceback
 
 
 
-class EverLastingProcess(Process):
+# Python 3.14 changed the Linux default from fork to forkserver, which re-imports
+# the calling script in the child.  Our scripts have no __main__ guard, so use fork.
+class EverLastingProcess(multiprocessing.get_context('fork').Process):
     def join(self, *args, **kwargs):
         pass
 
@@ -43,8 +45,15 @@ def checkdriver(driver, timeout):
         return False
     return True
 
-def daemon(idFile):
+def daemon(idFile, headless=False):
+    # Snap Firefox runs with a different HOME, so it can't find the X cookie
+    # (e.g. over ssh -X) unless XAUTHORITY is set explicitly.
+    xauth = os.path.expanduser("~/.Xauthority")
+    if "XAUTHORITY" not in os.environ and os.path.exists(xauth):
+        os.environ["XAUTHORITY"] = xauth
     opt = webdriver.FirefoxOptions()
+    if headless:
+        opt.add_argument("-headless")
     opt.set_preference("geo.enabled", False)
     opt.set_preference("browser.helperApps.neverAsk.saveToDisk", "application/sla")
     # Do not open Firefox's downloads panel/toaster after automated downloads.
@@ -52,6 +61,9 @@ def daemon(idFile):
     # no effect on the already-running daemon browser.
     opt.set_preference("browser.download.alwaysOpenPanel", False)
     opt.set_preference("browser.download.manager.showWhenStarting", False)
+    # Always save to ~/Downloads, regardless of the XDG download dir
+    opt.set_preference("browser.download.folderList", 2)
+    opt.set_preference("browser.download.dir", os.path.expanduser("~/Downloads"))
     try:
         driver = webdriver.Firefox( options=opt)  
     except:
@@ -100,7 +112,11 @@ class AutoWebDriver:
         WebDriverWait(self.driver, self.default_timeout).until(
             lambda d: d.execute_script('return document.readyState') == 'complete') 
 
-    def __init__(self):
+    def __init__(self, headless=False):
+        self.headless = headless
+        if headless:
+            # Separate session file, so we never attach to a visible browser or vice versa
+            self.idFile += ".headless"
         self.opendriver()
         self.driver.set_window_size("1200", "1000")
 
@@ -154,7 +170,7 @@ class AutoWebDriver:
             self.driver = False
         
         if checkdriver(self.driver, 1) == False:
-            p = EverLastingProcess(target=daemon, args=(self.idFile,), daemon=False)
+            p = EverLastingProcess(target=daemon, args=(self.idFile, self.headless), daemon=False)
             p.start()
 
         while checkdriver(self.driver, 1) == False:

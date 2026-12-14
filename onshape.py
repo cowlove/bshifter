@@ -6,24 +6,27 @@ import subprocess
 from os import listdir
 from os.path import isfile, join, expanduser
 import re
+import sys
 
-w = AutoWebDriver.AutoWebDriver()
+# Headless by default, use --show to get a visible browser window
+w = AutoWebDriver.AutoWebDriver(headless="--show" not in sys.argv)
 if (w.exists('//a[@class="alert-link os-message-bubble-link"]')):
     w.click('//a[@class="alert-link os-message-bubble-link"]', 2)
 
-if not w.exists('//tab-list-item[@class="os-tab-bar-tab active"]'):
-    # Can't see partStudio tab, try logging in and reselecting first document  
-    w.get("https://cad.onshape.com/signin")
-    w.waitPageLoaded()
-    time.sleep(2)
-    e = w.exists('//input[@placeholder="Email"]')
-    if e: 
-        w.keys('//input[@placeholder="Email"]', "jim@vheavy.com")
-        w.click('//button[@class="btn btn-primary continue-button"]')
-        w.keys('//input[@placeholder="Password"]', "tlatla53OS")
-        w.click('//button[text()="Sign in"]')
-    w.click('//img[@class="navbar-onshape-logo"]')
-    w.click('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]') # First document in list
+# Always go back through the document list, so a browser left running from a previous
+# run picks up the most recently opened document instead of staying on the old one
+w.get("https://cad.onshape.com/signin")
+w.waitPageLoaded()
+time.sleep(2)
+e = w.exists('//input[@placeholder="Email"]')
+if e: 
+    w.keys('//input[@placeholder="Email"]', "jim@vheavy.com")
+    w.click('//button[@class="btn btn-primary continue-button"]')
+    w.keys('//input[@placeholder="Password"]', "tlatla53OS")
+    w.click('//button[text()="Sign in"]')
+w.click('//img[@class="navbar-onshape-logo"]')
+print("Most recent document: " + w.waitInteractable('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]').text.replace("\n", " | "))
+w.click('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]') # First document in list
 
 w.waitPageLoaded()
 e = w.waitInteractable('(//span[contains(@class, "os-tab-name")])[1]')
