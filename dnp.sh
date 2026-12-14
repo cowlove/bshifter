@@ -1,8 +1,7 @@
 #!/bin/bash -x
 # Rough script to download latest file from onshape.com, slice it and print it 
 
-export LD_LIBRARY_PATH=~/opt/cura-5.2.1
-alias octoprint-cli echo 
+#alias octoprint-cli=echo 
 octoprint-cli connection connect
 octoprint-cli connection connect
 octoprint-cli connection connect
@@ -11,24 +10,14 @@ octoprint-cli -v temp extruder 180
 
 ./onshape.py
 # TODO onshape.py should return this filename 
-FILE="`ls -1tr ~/Downloads/*.stl | tail -1`"
-FILEC="$FILE".centered.stl
+FILE="`ls -1tr ~/Downloads/N*.stl | tail -1`"
 
-ADHESION=none
-echo $FILE | grep _brim > /dev/null && ADHESION=brim
+# Layer height from the filename, e.g. "Nozzle .12mm.stl" -> --layer .12 (otherwise slice.py's default)
+LAYER=()
+if [[ "$(basename "$FILE")" =~ (\.[0-9][0-9])mm ]]; then
+    LAYER=(--layer "${BASH_REMATCH[1]}")
+fi
 
-# from git clone https://github.com/AllwineDesigns/stl_cmd.git
-stl_binary "$FILE" "$FILE".bin
-stl_center "$FILE".bin "$FILEC"
-
-sed 's/adhesion_type="brim"/adhesion_type="'${ADHESION}'"/g' curaslice.sh > go.sh
-chmod 755 go.sh
-
-./go.sh "$FILEC"  
-
-octoprint-cli files upload "$FILEC.gcode"
-octoprint-cli print select "`basename \"$FILEC.gcode"`"
-octoprint-cli print start
-#octoprint-cli continuous 
+~/src/build123d-investigation/scripts/slice.py --temp 210 --support tree --set brim_type=no_brim "${LAYER[@]}" --upload "$FILE"
 
 
