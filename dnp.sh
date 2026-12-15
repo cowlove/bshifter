@@ -25,6 +25,48 @@ declare -A PRINTERS=(
 #   "N0003 MyTestPrint _printer2 _brim _normal _.12mm _petg.stl"
 # An unknown "_" word is ignored with a loud warning, repeated when the script ends.
 
+usage() {
+    local p d_layer="${LAYER:-0.20 (slice.py default)}" d_infill="${INFILL:-preset default (15%)}"
+    local d_temp="${TEMP:-filament preset default (Ender PLA: 200)}"
+    cat <<EOF
+Usage: dnp [--help]
+
+Downloads the left-most Part Studio of your most recent OnShape document as STL,
+slices it with OrcaSlicer (scripts/slice.py) and sends it to the printer.
+
+Print settings come from "_" words in the Part Studio (tab) name: any order,
+upper or lower case, separated by spaces. For example:
+    "rack guide _printer2 _petg _.12mm _brim _infill30"
+
+  Word                     Sets                    Default (edit at the top of dnp.sh)
+  _printer1 _printer2      printer                 ${PRINTER}
+  _pla _petg _tpu _abs     filament                ${MATERIAL}
+  _.12mm  (or _0.12mm)     layer height, mm        ${d_layer}
+  _215C                    nozzle temperature, C   ${d_temp}
+  _tree _normal _nosup     supports                ${SUPPORTS}
+  _infill30                infill %, 0-100         ${d_infill}
+  _brim _nobrim            brim                    ${BRIM}
+
+Printers:
+EOF
+    for p in $(printf '%s\n' "${!PRINTERS[@]}" | sort); do
+        printf '  _%-10s -> slice.py --printer %s\n' "$p" "${PRINTERS[$p]}"
+    done
+    cat <<EOF
+
+Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only} (printer1 only;
+printer2 is slice only until sending to it is set up).
+
+Unknown "_" words are ignored, with a warning at the start and end of the output.
+Avoid "%" in names (OnShape turns it into "_"); repeated spaces are fine.
+EOF
+}
+case "${1:-}" in
+    "") ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "dnp: unknown option '$1'" >&2; usage >&2; exit 2 ;;
+esac
+
 if ! ./onshape.py; then
     # don't fall through to slicing (and printing) whatever older download is newest
     echo "dnp.sh: onshape.py failed; nothing sliced or printed" >&2; exit 1
