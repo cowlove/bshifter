@@ -1,23 +1,76 @@
-#!/bin/bash -x
-# Rough script to download latest file from onshape.com, slice it and print it 
+#!/bin/bash
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
-#alias octoprint-cli=echo 
-octoprint-cli connection connect
-octoprint-cli connection connect
-octoprint-cli connection connect
-octoprint-cli -v temp bed  65
-octoprint-cli -v temp extruder 180
+# Rough script to download latest file from onshape.com, slice it and print it
+
+# ---- Defaults: edit these for one-off prints. "_" words in the filename override them. ----
+PRINTER=printer1     # _printer1 / _printer2 (see PRINTERS below)
+MATERIAL=pla         # _pla _petg _tpu _abs
+LAYER=               # _.12mm         empty = 0.20mm
+TEMP=                # _215C          empty = the filament preset's (Ender PLA: 200)
+SUPPORTS=tree        # _tree _normal _nosup
+INFILL=              # _infill30      empty = the preset's (15%)
+BRIM=no_brim         # _brim _nobrim
+ORIENT=(--orient)    # Orca auto-orients the part; set to () to print as modelled
+SEND=(--upload --print)   # () = slice only; (--upload) = upload without starting
+
+# Printers: filename word -> slice.py --printer name
+declare -A PRINTERS=(
+    [printer1]=ender3v2   # Creality Ender-3 V2, via OctoPrint
+    [printer2]=ad5x       # Flashforge AD5X, stock profile; sending not set up yet, so slice only
+)
+
+# Filename settings: "_" words, case-insensitive, any order, e.g.
+#   "N0003 MyTestPrint _printer2 _brim _normal _.12mm _petg.stl"
+# An unknown "_" word stops the script, so a typo can't silently print with the wrong settings.
 
 ./onshape.py
-# TODO onshape.py should return this filename 
+# TODO onshape.py should return this filename
 FILE="`ls -1tr ~/Downloads/N*.stl | tail -1`"
 
-# Layer height from the filename, e.g. "Nozzle .12mm.stl" -> --layer .12 (otherwise slice.py's default)
-LAYER=()
-if [[ "$(basename "$FILE")" =~ (\.[0-9][0-9])mm ]]; then
-    LAYER=(--layer "${BASH_REMATCH[1]}")
+NAME="$(basename "$FILE" .stl)"
+read -ra WORDS <<< "$NAME"
+for w in "${WORDS[@]}"; do
+    [[ $w == _* ]] || continue
+    t="${w,,}"; t="${t#_}"
+    case "$t" in
+        printer[0-9])           PRINTER=$t ;;
+        .[0-9][0-9]mm|0.[0-9][0-9]mm|.[0-9][0-9][0-9]mm) LAYER="${t%mm}" ;;
+        [0-9][0-9][0-9]c)       TEMP="${t%c}" ;;
+        tree|normal)            SUPPORTS=$t ;;
+        nosup|nosupport|nosupports) SUPPORTS=off ;;
+        infill[0-9]|infill[0-9][0-9]|infill100) INFILL="${t#infill}%" ;;  # no "%": OnShape turns it into "_"
+        brim)                   BRIM=outer_only ;;
+        nobrim)                 BRIM=no_brim ;;
+        pla|petg|tpu|abs)       MATERIAL=$t ;;
+        *) echo "dnp.sh: unknown filename setting '$w' in '$NAME'" >&2; exit 1 ;;
+    esac
+done
+SLICE_PRINTER="${PRINTERS[$PRINTER]}"
+if [[ -z $SLICE_PRINTER ]]; then
+    echo "dnp.sh: no printer '$PRINTER' (have: ${!PRINTERS[*]})" >&2; exit 1
 fi
 
-~/src/build123d-investigation/scripts/slice.py --temp 210 --support tree --set brim_type=no_brim "${LAYER[@]}" --upload "$FILE"
+ARGS=(--printer "$SLICE_PRINTER" --material "$MATERIAL" "${ORIENT[@]}"
+      --supports "$SUPPORTS" --set "brim_type=$BRIM")
+[[ -n $LAYER ]]  && ARGS+=(--layer "$LAYER")
+[[ -n $TEMP ]]   && ARGS+=(--temp "$TEMP")
+[[ -n $INFILL ]] && ARGS+=(--set "sparse_infill_density=$INFILL")
 
+case $SLICE_PRINTER in
+    ender3v2)
+        #alias octoprint-cli=echo
+        octoprint-cli connection connect
+        octoprint-cli connection connect
+        octoprint-cli connection connect
+        octoprint-cli -v temp bed  65
+        octoprint-cli -v temp extruder 180
+        ARGS+=("${SEND[@]}")
+        ;;
+    ad5x)
+        echo "dnp.sh: $PRINTER ($SLICE_PRINTER): slicing only, sending to this printer isn't set up yet" >&2
+        ;;
+esac
 
+~/src/build123d-investigation/scripts/slice.py "${ARGS[@]}" "$FILE"
