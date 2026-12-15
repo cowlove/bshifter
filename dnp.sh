@@ -24,12 +24,31 @@ declare -A PRINTERS=(
 # Filename settings: "_" words, case-insensitive, any order, e.g.
 #   "N0003 MyTestPrint _printer2 _brim _normal _.12mm _petg.stl"
 # An unknown "_" word is ignored with a loud warning, repeated when the script ends.
+# The same words with "-" instead of "_" on the command line override the filename:
+#   dnp -brim -.12mm
+
+# Apply one setting word (without its "_" or "-"); returns 1 if it isn't a known word.
+apply_word() {
+    local t="${1,,}"
+    case "$t" in
+        printer[0-9])           PRINTER=$t ;;
+        .[0-9][0-9]mm|0.[0-9][0-9]mm|.[0-9][0-9][0-9]mm) LAYER="${t%mm}" ;;
+        [0-9][0-9][0-9]c)       TEMP="${t%c}" ;;
+        tree|normal)            SUPPORTS=$t ;;
+        nosup|nosupport|nosupports) SUPPORTS=off ;;
+        infill[0-9]|infill[0-9][0-9]|infill100) INFILL="${t#infill}%" ;;  # no "%": OnShape turns it into "_"
+        brim)                   BRIM=outer_only ;;
+        nobrim)                 BRIM=no_brim ;;
+        pla|petg|tpu|abs)       MATERIAL=$t ;;
+        *) return 1 ;;
+    esac
+}
 
 usage() {
     local p d_layer="${LAYER:-0.20 (slice.py default)}" d_infill="${INFILL:-preset default (15%)}"
     local d_temp="${TEMP:-filament preset default (Ender PLA: 200)}"
     cat <<EOF
-Usage: dnp [--help]
+Usage: dnp [--help] [-word ...]
 
 Downloads the left-most Part Studio of your most recent OnShape document as STL,
 slices it with OrcaSlicer (scripts/slice.py) and sends it to the printer.
@@ -37,6 +56,9 @@ slices it with OrcaSlicer (scripts/slice.py) and sends it to the printer.
 Print settings come from "_" words in the Part Studio (tab) name: any order,
 upper or lower case, separated by spaces. For example:
     "rack guide _printer2 _petg _.12mm _brim _infill30"
+
+The same words with "-" instead of "_" on the command line override the name:
+    dnp -brim -.12mm        (brim and 0.12mm layers, whatever the name says)
 
   Word                     Sets                    Default (edit at the top of dnp.sh)
   _printer1 _printer2      printer                 ${PRINTER}
@@ -57,15 +79,27 @@ EOF
 Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only} (printer1 only;
 printer2 is slice only until sending to it is set up).
 
-Unknown "_" words are ignored, with a warning at the start and end of the output.
+Unknown "_" words in the name are ignored, with a warning at the start and end of
+the output. An unknown "-" word on the command line stops before anything runs.
 Avoid "%" in names (OnShape turns it into "_"); repeated spaces are fine.
 EOF
 }
-case "${1:-}" in
-    "") ;;
-    -h|--help) usage; exit 0 ;;
-    *) echo "dnp: unknown option '$1'" >&2; usage >&2; exit 2 ;;
-esac
+
+# Command line: check everything before downloading or heating anything
+for a in "$@"; do
+    case "$a" in -h|--help) usage; exit 0 ;; esac
+done
+CLI_WORDS=()
+for a in "$@"; do
+    if [[ $a == -?* ]] && apply_word "${a#-}"; then
+        CLI_WORDS+=("${a#-}")
+    else
+        echo "dnp: unknown option '$a' (see dnp --help)" >&2; exit 2
+    fi
+done
+if [[ -z ${PRINTERS[$PRINTER]} ]]; then
+    echo "dnp: no printer '$PRINTER' (have: ${!PRINTERS[*]})" >&2; exit 2
+fi
 
 if ! ./onshape.py; then
     # don't fall through to slicing (and printing) whatever older download is newest
@@ -93,20 +127,11 @@ trap warn_unknown EXIT   # repeat the warning at the very end, however the scrip
 read -ra WORDS <<< "$NAME"
 for w in "${WORDS[@]}"; do
     [[ $w == _* ]] || continue
-    t="${w,,}"; t="${t#_}"
-    case "$t" in
-        printer[0-9])           PRINTER=$t ;;
-        .[0-9][0-9]mm|0.[0-9][0-9]mm|.[0-9][0-9][0-9]mm) LAYER="${t%mm}" ;;
-        [0-9][0-9][0-9]c)       TEMP="${t%c}" ;;
-        tree|normal)            SUPPORTS=$t ;;
-        nosup|nosupport|nosupports) SUPPORTS=off ;;
-        infill[0-9]|infill[0-9][0-9]|infill100) INFILL="${t#infill}%" ;;  # no "%": OnShape turns it into "_"
-        brim)                   BRIM=outer_only ;;
-        nobrim)                 BRIM=no_brim ;;
-        pla|petg|tpu|abs)       MATERIAL=$t ;;
-        *) UNKNOWN+=("$w") ;;
-    esac
+    apply_word "${w#_}" || UNKNOWN+=("$w")
 done
+# command-line words win over the filename
+for w in "${CLI_WORDS[@]}"; do apply_word "$w"; done
+(( ${#CLI_WORDS[@]} )) && echo "dnp: command line overrides: ${CLI_WORDS[*]/#/-}" >&2
 warn_unknown
 SLICE_PRINTER="${PRINTERS[$PRINTER]}"
 if [[ -z $SLICE_PRINTER ]]; then
