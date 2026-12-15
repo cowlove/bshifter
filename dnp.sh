@@ -18,7 +18,7 @@ SEND=(--upload --print)   # () = slice only; (--upload) = upload without startin
 # Printers: filename word -> slice.py --printer name
 declare -A PRINTERS=(
     [printer1]=ender3v2   # Creality Ender-3 V2, via OctoPrint
-    [printer2]=ad5x       # Flashforge AD5X, stock profile; sending not set up yet, so slice only
+    [printer2]=ad5x       # Flashforge AD5X, stock profile, via its LAN API (~/.config/flashforge-ad5x)
 )
 
 # Filename settings: "_" words, case-insensitive, any order, e.g.
@@ -76,8 +76,8 @@ EOF
     done
     cat <<EOF
 
-Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only} (printer1 only;
-printer2 is slice only until sending to it is set up).
+Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only}
+(printer2 needs ~/.config/flashforge-ad5x and LAN-only mode on; see slice.py).
 
 Unknown "_" words in the name are ignored, with a warning at the start and end of
 the output. An unknown "-" word on the command line stops before anything runs.
@@ -155,7 +155,7 @@ case $SLICE_PRINTER in
         ARGS+=("${SEND[@]}")
         ;;
     ad5x)
-        echo "dnp.sh: $PRINTER ($SLICE_PRINTER): slicing only, sending to this printer isn't set up yet" >&2
+        ARGS+=("${SEND[@]}")
         ;;
 esac
 
