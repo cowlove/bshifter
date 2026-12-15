@@ -8,6 +8,14 @@ from os.path import isfile, join, expanduser
 import re
 import sys
 
+# OnShape login, kept out of the repo: ~/.config/onshape-login holds the email on line 1
+# and the password on line 2 (chmod 600)
+LOGIN_FILE = expanduser("~/.config/onshape-login")
+try:
+    login_email, login_password = open(LOGIN_FILE).read().splitlines()[:2]
+except (OSError, ValueError):
+    sys.exit(LOGIN_FILE + ": missing or incomplete (email on line 1, password on line 2)")
+
 # Headless by default, use --show to get a visible browser window
 w = AutoWebDriver.AutoWebDriver(headless="--show" not in sys.argv)
 if (w.exists('//a[@class="alert-link os-message-bubble-link"]')):
@@ -20,9 +28,9 @@ w.waitPageLoaded()
 time.sleep(2)
 e = w.exists('//input[@placeholder="Email"]')
 if e: 
-    w.keys('//input[@placeholder="Email"]', "jim@vheavy.com")
+    w.keys('//input[@placeholder="Email"]', login_email)
     w.click('//button[@class="btn btn-primary continue-button"]')
-    w.keys('//input[@placeholder="Password"]', "tlatla53OS")
+    w.keys('//input[@placeholder="Password"]', login_password)
     w.click('//button[text()="Sign in"]')
 w.click('//img[@class="navbar-onshape-logo"]')
 print("Most recent document: " + w.waitInteractable('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]').text.replace("\n", " | "))
@@ -30,13 +38,17 @@ w.click('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]') # First do
 
 w.waitPageLoaded()
 e = w.waitInteractable('(//span[contains(@class, "os-tab-name")])[1]')
-partStudio = e.text
+# Exact name, not e.text: .text collapses repeated spaces like the browser display does, and then
+# the data-bs-original-title lookup below never matches (onshape.py hangs on a name with "  ")
+partStudio = e.get_attribute("textContent").strip()
+# ...but the exported file name has repeated spaces collapsed to one
+fileStem = " ".join(partStudio.split())
 ver = 1
 for f in listdir(expanduser("~/Downloads/")):
-    m = re.match("N(\\d+) " + partStudio + ".stl", f)
+    m = re.match("N(\\d+) " + re.escape(fileStem) + r"\.stl", f)
     if (m):
         ver = max(ver, int(m.group(1)) + 1)
-fname = expanduser("~/Downloads/N%04d %s.stl" % (ver, partStudio))
+fname = expanduser("~/Downloads/N%04d %s.stl" % (ver, fileStem))
 print("Downloading Part Studio '" +  partStudio + "' as file '" + fname + "'")
 
 
@@ -48,7 +60,7 @@ w.rclick('//element-name[@data-bs-original-title="' + partStudio + '"]')
 w.click('//span[text()="Export…"]')	
 w.click('//input[@id="export-filename-input"]')	
 w.clear('//input[@id="export-filename-input"]')	
-w.keys('//input[@id="export-filename-input"]', "N%04d %s"  % (ver, partStudio))
+w.keys('//input[@id="export-filename-input"]', "N%04d %s"  % (ver, fileStem))
 w.click('//button[text()="Export"]')
 
 # Wait for download to complete.  Use stl_bbox to check for complete file             
