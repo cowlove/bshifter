@@ -1,5 +1,5 @@
 #!/bin/bash
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"  # real location, even via a symlink
 cd "$SCRIPT_DIR"
 
 # Rough script to download latest file from onshape.com, slice it and print it
@@ -23,13 +23,31 @@ declare -A PRINTERS=(
 
 # Filename settings: "_" words, case-insensitive, any order, e.g.
 #   "N0003 MyTestPrint _printer2 _brim _normal _.12mm _petg.stl"
-# An unknown "_" word stops the script, so a typo can't silently print with the wrong settings.
+# An unknown "_" word is ignored with a loud warning, repeated when the script ends.
 
-./onshape.py
+if ! ./onshape.py; then
+    # don't fall through to slicing (and printing) whatever older download is newest
+    echo "dnp.sh: onshape.py failed; nothing sliced or printed" >&2; exit 1
+fi
 # TODO onshape.py should return this filename
 FILE="`ls -1tr ~/Downloads/N*.stl | tail -1`"
 
 NAME="$(basename "$FILE" .stl)"
+UNKNOWN=()
+warn_unknown() {
+    (( ${#UNKNOWN[@]} )) || return 0
+    local on="" off=""
+    [[ -t 2 ]] && on=$'\e[1;37;41m' off=$'\e[0m'
+    {
+        echo
+        echo "${on}############################################################${off}"
+        echo "${on}## WARNING: IGNORED UNKNOWN FILENAME SETTING(S): ${UNKNOWN[*]}${off}"
+        echo "${on}## in: $NAME${off}"
+        echo "${on}############################################################${off}"
+        echo
+    } >&2
+}
+trap warn_unknown EXIT   # repeat the warning at the very end, however the script exits
 read -ra WORDS <<< "$NAME"
 for w in "${WORDS[@]}"; do
     [[ $w == _* ]] || continue
@@ -44,9 +62,10 @@ for w in "${WORDS[@]}"; do
         brim)                   BRIM=outer_only ;;
         nobrim)                 BRIM=no_brim ;;
         pla|petg|tpu|abs)       MATERIAL=$t ;;
-        *) echo "dnp.sh: unknown filename setting '$w' in '$NAME'" >&2; exit 1 ;;
+        *) UNKNOWN+=("$w") ;;
     esac
 done
+warn_unknown
 SLICE_PRINTER="${PRINTERS[$PRINTER]}"
 if [[ -z $SLICE_PRINTER ]]; then
     echo "dnp.sh: no printer '$PRINTER' (have: ${!PRINTERS[*]})" >&2; exit 1
