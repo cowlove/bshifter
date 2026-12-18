@@ -12,14 +12,14 @@ TEMP=                # _215C          empty = the filament preset's (Ender PLA: 
 SUPPORTS=tree        # _tree _normal _nosup
 INFILL=              # _infill30      empty = the preset's (15%)
 BRIM=no_brim         # _brim _nobrim
-SLOT=                # _slot1 .. _slot4   printer2's filament slot; empty = the one in ~/.config/flashforge-ad5x
+SLOT=                # _slot1 .. _slot4   printer1's filament slot; empty = the one in ~/.config/flashforge-ad5x
 ORIENT=() #(--orient)    # Orca auto-orients the part; set to () to print as modelled
 SEND=(--upload --print)   # () = slice only; (--upload) = upload without starting
 
 # Printers: filename word -> slice.py --printer name
 declare -A PRINTERS=(
-    [printer1]=ender3v2   # Creality Ender-3 V2, via OctoPrint
-    [printer2]=ad5x       # Flashforge AD5X, stock profile, via its LAN API (~/.config/flashforge-ad5x)
+    [printer1]=ad5x       # Flashforge AD5X, stock profile, via its LAN API (~/.config/flashforge-ad5x)
+    [printer2]=ender3v2   # Creality Ender-3 V2, via OctoPrint
 )
 
 # Silk PLA bonds poorly between layers: print it hotter and slower, with less fan, more
@@ -80,11 +80,11 @@ The same words with "-" instead of "_" on the command line override the name:
   _tree _normal _nosup     supports                ${SUPPORTS}
   _infill30                infill %, 0-100         ${d_infill}
   _brim _nobrim            brim                    ${BRIM}
-  _slot1 .. _slot4         filament slot (printer2 only)  ${SLOT:-from ~/.config/flashforge-ad5x}
+  _slot1 .. _slot4         filament slot (printer1 only)  ${SLOT:-from ~/.config/flashforge-ad5x}
 
-_silk on printer1 is PLA with settings for better layer adhesion: ${SILK_TEMP}C (unless
+_silk on printer2 is PLA with settings for better layer adhesion: ${SILK_TEMP}C (unless
 a temperature word is given), less fan, slower, 4 walls, looser supports.
-On printer2 it is the same as _pla (stock preset).
+On printer1 it is the same as _pla (stock preset).
 
 Printers:
 EOF
@@ -94,7 +94,7 @@ EOF
     cat <<EOF
 
 Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only}
-(printer2 needs ~/.config/flashforge-ad5x and LAN-only mode on; see slice.py).
+(printer1 needs ~/.config/flashforge-ad5x and LAN-only mode on; see slice.py).
 
 Unknown "_" words in the name are ignored, with a warning at the start and end of
 the output. An unknown "-" word on the command line stops before anything runs.
