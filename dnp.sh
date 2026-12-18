@@ -6,19 +6,30 @@ cd "$SCRIPT_DIR"
 
 # ---- Defaults: edit these for one-off prints. "_" words in the filename override them. ----
 PRINTER=printer1     # _printer1 / _printer2 (see PRINTERS below)
-MATERIAL=pla         # _pla _petg _tpu _abs
+MATERIAL=pla         # _pla _silk _petg _tpu _abs
 LAYER=               # _.12mm         empty = 0.20mm
 TEMP=                # _215C          empty = the filament preset's (Ender PLA: 200)
 SUPPORTS=tree        # _tree _normal _nosup
 INFILL=              # _infill30      empty = the preset's (15%)
 BRIM=no_brim         # _brim _nobrim
-ORIENT=(--orient)    # Orca auto-orients the part; set to () to print as modelled
+SLOT=                # _slot1 .. _slot4   printer2's filament slot; empty = the one in ~/.config/flashforge-ad5x
+ORIENT=() #(--orient)    # Orca auto-orients the part; set to () to print as modelled
 SEND=(--upload --print)   # () = slice only; (--upload) = upload without starting
 
 # Printers: filename word -> slice.py --printer name
 declare -A PRINTERS=(
     [printer1]=ender3v2   # Creality Ender-3 V2, via OctoPrint
     [printer2]=ad5x       # Flashforge AD5X, stock profile, via its LAN API (~/.config/flashforge-ad5x)
+)
+
+# Silk PLA bonds poorly between layers: print it hotter and slower, with less fan, more
+# walls and easier-to-remove supports. Used on top of the PLA preset, on the Ender only:
+# the AD5X prints silk fine with its stock PLA preset, so there _silk is the same as _pla.
+SILK_TEMP=225        # a _215C style word still wins
+SILK_SETTINGS=(
+    fan_min_speed=30 fan_max_speed=50
+    inner_wall_speed=30 sparse_infill_speed=30
+    wall_loops=4 support_top_z_distance=0.25
 )
 
 # Filename settings: "_" words, case-insensitive, any order, e.g.
@@ -39,7 +50,8 @@ apply_word() {
         infill[0-9]|infill[0-9][0-9]|infill100) INFILL="${t#infill}%" ;;  # no "%": OnShape turns it into "_"
         brim)                   BRIM=outer_only ;;
         nobrim)                 BRIM=no_brim ;;
-        pla|petg|tpu|abs)       MATERIAL=$t ;;
+        slot[1-4])              SLOT=${t#slot} ;;
+        pla|silk|petg|tpu|abs)  MATERIAL=$t ;;
         *) return 1 ;;
     esac
 }
@@ -62,12 +74,17 @@ The same words with "-" instead of "_" on the command line override the name:
 
   Word                     Sets                    Default (edit at the top of dnp.sh)
   _printer1 _printer2      printer                 ${PRINTER}
-  _pla _petg _tpu _abs     filament                ${MATERIAL}
+  _pla _silk _petg _tpu _abs  filament             ${MATERIAL}
   _.12mm  (or _0.12mm)     layer height, mm        ${d_layer}
   _215C                    nozzle temperature, C   ${d_temp}
   _tree _normal _nosup     supports                ${SUPPORTS}
   _infill30                infill %, 0-100         ${d_infill}
   _brim _nobrim            brim                    ${BRIM}
+  _slot1 .. _slot4         filament slot (printer2 only)  ${SLOT:-from ~/.config/flashforge-ad5x}
+
+_silk on printer1 is PLA with settings for better layer adhesion: ${SILK_TEMP}C (unless
+a temperature word is given), less fan, slower, 4 walls, looser supports.
+On printer2 it is the same as _pla (stock preset).
 
 Printers:
 EOF
@@ -101,12 +118,16 @@ if [[ -z ${PRINTERS[$PRINTER]} ]]; then
     echo "dnp: no printer '$PRINTER' (have: ${!PRINTERS[*]})" >&2; exit 2
 fi
 
-if ! ./onshape.py; then
+# onshape.py prints progress (AutoWebDriver's debug included) to its output; the last
+# line is the exact downloaded STL file name.  Anything else means failure.
+if ! OUT=$(./onshape.py); then
     # don't fall through to slicing (and printing) whatever older download is newest
     echo "dnp.sh: onshape.py failed; nothing sliced or printed" >&2; exit 1
 fi
-# TODO onshape.py should return this filename
-FILE="`ls -1tr ~/Downloads/N*.stl | tail -1`"
+FILE=${OUT##*$'\n'}   # last line of onshape.py's output
+if [[ ! -s $FILE ]]; then
+    echo "dnp.sh: onshape.py printed no file name; nothing sliced or printed" >&2; exit 1
+fi
 
 NAME="$(basename "$FILE" .stl)"
 UNKNOWN=()
@@ -138,11 +159,25 @@ if [[ -z $SLICE_PRINTER ]]; then
     echo "dnp.sh: no printer '$PRINTER' (have: ${!PRINTERS[*]})" >&2; exit 1
 fi
 
-ARGS=(--printer "$SLICE_PRINTER" --material "$MATERIAL" "${ORIENT[@]}"
+SLICE_MATERIAL=$MATERIAL
+SILK_ARGS=()
+if [[ $MATERIAL == silk ]]; then
+    SLICE_MATERIAL=pla
+    if [[ $SLICE_PRINTER == ender3v2 ]]; then
+        TEMP="${TEMP:-$SILK_TEMP}"
+        for kv in "${SILK_SETTINGS[@]}"; do SILK_ARGS+=(--set "$kv"); done
+    fi
+fi
+
+ARGS=(--printer "$SLICE_PRINTER" --material "$SLICE_MATERIAL" "${SILK_ARGS[@]}" "${ORIENT[@]}"
       --supports "$SUPPORTS" --set "brim_type=$BRIM")
 [[ -n $LAYER ]]  && ARGS+=(--layer "$LAYER")
 [[ -n $TEMP ]]   && ARGS+=(--temp "$TEMP")
 [[ -n $INFILL ]] && ARGS+=(--set "sparse_infill_density=$INFILL")
+
+if [[ -n $SLOT && $SLICE_PRINTER != ad5x ]]; then
+    echo "dnp: ignoring slot $SLOT: $PRINTER has no filament slots" >&2
+fi
 
 case $SLICE_PRINTER in
     ender3v2)
@@ -156,6 +191,8 @@ case $SLICE_PRINTER in
         ;;
     ad5x)
         ARGS+=("${SEND[@]}")
+        # slice.py asks the printer about the slot, so it only takes --slot when sending
+        [[ -n $SLOT && ${#SEND[@]} -gt 0 ]] && ARGS+=(--slot "$SLOT")
         ;;
 esac
 

@@ -33,7 +33,7 @@ if e:
     w.keys('//input[@placeholder="Password"]', login_password)
     w.click('//button[text()="Sign in"]')
 w.click('//img[@class="navbar-onshape-logo"]')
-print("Most recent document: " + w.waitInteractable('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]').text.replace("\n", " | "))
+print("Most recent document: " + w.waitInteractable('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]').text.replace("\n", " | "), file=sys.stderr)
 w.click('(//div[@class="osx-last-opened-item ng-star-inserted"])[1]') # First document in list
 
 w.waitPageLoaded()
@@ -49,7 +49,7 @@ for f in listdir(expanduser("~/Downloads/")):
     if (m):
         ver = max(ver, int(m.group(1)) + 1)
 fname = expanduser("~/Downloads/N%04d %s.stl" % (ver, fileStem))
-print("Downloading Part Studio '" +  partStudio + "' as file '" + fname + "'")
+print("Downloading Part Studio '" +  partStudio + "' as file '" + fname + "'", file=sys.stderr)
 
 
 time.sleep(2)
@@ -66,12 +66,17 @@ w.click('//button[text()="Export"]')
 # Wait for download to complete.  Use stl_bbox to check for complete file             
 # stl_bbox from git clone https://github.com/AllwineDesigns/stl_cmd.git
 while True:
-    print ("Checking on download file '" + fname + "'...")
+    print ("Checking on download file '" + fname + "'...", file=sys.stderr)
     time.sleep(1)
     completedProc = subprocess.run(('stl_bbox', fname))
     if completedProc.returncode == 0:
-        print("File '" + fname + "' complete, success!")
+        print("File '" + fname + "' complete, success!", file=sys.stderr)
         break
+
+# Caller contract (dnp.sh): the last line of stdout is the exact downloaded file name.
+# Progress chatter goes to stderr (and AutoWebDriver's debug output also goes to stdout,
+# so the caller reads only the last line).
+print(fname)
 
 #w.click('//element-name[@data-bs-original-title="' + partStudio + '"]')
 #w.click('//element-name[@data-bs-original-title="' + partStudio + '"]')
