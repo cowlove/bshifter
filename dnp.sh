@@ -63,7 +63,7 @@ usage() {
 Usage: dnp [--help] [-word ...]
 
 Downloads the left-most Part Studio of your most recent OnShape document as STL,
-slices it with OrcaSlicer (scripts/slice.py) and sends it to the printer.
+slices it with OrcaSlicer (slice.py) and sends it to the printer.
 
 Print settings come from "_" words in the Part Studio (tab) name: any order,
 upper or lower case, separated by spaces. For example:
@@ -196,4 +196,4 @@ case $SLICE_PRINTER in
         ;;
 esac
 
-~/src/build123d-investigation/scripts/slice.py "${ARGS[@]}" "$FILE"
+"$SCRIPT_DIR/slice.py" "${ARGS[@]}" "$FILE"

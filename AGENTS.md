@@ -3,17 +3,19 @@
 A collection of Jim's personal automation scripts. The active part is `dnp` ("download and print"):
 OnShape -> STL -> OrcaSlicer -> 3D printer. The rest is older and mostly independent (see the end).
 
-## The dnp pipeline spans two repos
+## The dnp pipeline
 
 | Step | File |
 |---|---|
-| Settings words, printer choice, glue | `dnp.sh` here (`~/bin/dnp` is a symlink to it) |
-| Download the STL from OnShape | `onshape.py` here, driving Firefox through `AutoWebDriver.py` |
-| Slice with OrcaSlicer, send to the printer, cancel, plate-clear | `~/src/build123d-investigation/scripts/slice.py` |
+| Settings words, printer choice, glue | `dnp.sh` (`~/bin/dnp` is a symlink to it) |
+| Download the STL from OnShape | `onshape.py`, driving Firefox through `AutoWebDriver.py` |
+| Slice with OrcaSlicer, send to the printer, cancel, plate-clear | `slice.py`, with OrcaSlicer 2.5.3 in `tools/orca/` (not in git) |
 
-**Printer, preset, slicing and upload changes belong in slice.py, in the other repo.** Before touching those, read
-`~/src/build123d-investigation/AGENTS.md` (printer API findings, untested areas), its README and the slice.py
-docstring (how the Orca command line has to be driven). That repo is otherwise a separate project (build123d CAD models).
+Printer, preset, slicing and upload changes belong in slice.py. Before touching those, read "Printer findings" below,
+README.md and the slice.py docstring (how the Orca command line has to be driven).
+
+`~/src/build123d-investigation` (build123d CAD models) is a separate project whose Makefile calls `slice.py` here, so
+keep its options compatible. slice.py and `tools/orca` lived there until 2026-12-18; their earlier history is in that repo.
 
 `dnp` downloads the left-most Part Studio of the most recently opened OnShape document to
 `~/Downloads/N#### <name>.stl`, slices it into `~/Downloads/gcode/`, and **starts the print**.
@@ -78,7 +80,7 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
 - **`dnp` and `slice.py --upload --print` move a real printer.** Only run them when Jim asks for that print.
 - Slicing without `--upload` is always safe: `slice.py foo.stl --outdir <temp dir>`.
 - To test dnp.sh without downloading or printing, use a copy in a temp dir:
-  1. Copy dnp.sh, replacing the final `~/src/build123d-investigation/scripts/slice.py` with `echo WOULD RUN slice.py`.
+  1. Copy dnp.sh, replacing the final `"$SCRIPT_DIR/slice.py"` with `echo WOULD RUN slice.py`.
      Check that the replacement worked before running it.
   2. Next to it, put a fake `onshape.py` that prints the name of a non-empty STL file in that directory.
   3. Put a fake `octoprint-cli` first on `PATH`; otherwise an Ender run heats the real printer.
@@ -91,6 +93,32 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
 
 - Work is on branch `onshape-headless`, which isn't on the remote. The main branch is `main`.
 - Auto-orient is off (`ORIENT=()` in dnp.sh), but `dnp --help` still says "Always: Orca auto-orients the part".
+
+## Printer findings and untested areas
+
+- **Filaments other than PLA are untested on real prints, on either printer.** Set aside for now;
+  PLA is the only material in use. Known so far:
+  - Ender-3 V2, PETG: `~/src/build123d-investigation/ref/v36 rack and pinion.stl` at `--layer .12` fails with "Found G-code in
+    unprintable area" (also before the multi-printer change). Likely the PETG profile's `auto_brim`
+    pushing the 192 mm part past the 220 mm bed; slices fine with `brim_type` set explicitly, as
+    dnp.sh does.
+  - AD5X: the bed type defaults to "Textured PEI Plate" because the machine default ("Cool Plate")
+    rejects PETG. Not checked against the plate that actually ships with the printer.
+  - TPU and ABS presets slice, but temperatures/retraction are unreviewed.
+- **AD5X sending works** (first real print 2026-12-18, firmware 3.1.6). `flashforge()` in slice.py uses the
+  stock firmware's LAN API (port 8898, only open in LAN-only mode), following the community docs at
+  https://gitlab.com/parallel-7/flashforge-api-docs. Login is in `~/.config/flashforge-ad5x`.
+  - Upload a sliced `.3mf`, not plain `.gcode`: with `.gcode` the printer recorded no filament info, ignored
+    the IFS slot mapping and switched to slot 2 just before the first layer. Slot/colour come from the config,
+    or from `--slot N`, which reads the slot's colour/material from the printer (slots 1 and 2 both printed).
+  - Filenames with spaces, bed levelling and remote cancel all work.
+  - After a finished or cancelled print the printer answers "busy" until the plate is confirmed clear
+    (`--plate-clear`, which also closes the "Print Done" dialog, or its touchscreen). Never send that
+    automatically: it would allow printing onto an old part.
+  - Not tested on hardware: the external spool (`matl_station = false`), materials other than PLA, and the
+    `--cancel` option itself (the same command sent by hand worked; the option was tested on a fake server).
+  - dnp.sh deliberately has no word for `--plate-clear` (Jim runs slice.py by hand for that); it has none for
+    `--cancel` either. `_slot1`-`_slot4` pick the slot.
 
 ## Other scripts
 
