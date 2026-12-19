@@ -38,6 +38,16 @@ It only needs the system Python. `~/src/build123d-investigation`'s Makefile uses
 * Setting overrides: `--supports tree|normal|off`, `--temp 210` (nozzle °C), `--layer 0.12` (mm), `--set key=value` (repeatable), or the model's
   `SLICE_SETTINGS`. Unknown keys are rejected, and the G-code header is checked to confirm they applied.
 
+## 3MF models
+`./slice.py foo.3mf` works like an STL (`clean_3mf()` in slice.py):
+* The file's saved printer, filament and print settings are ignored; ours are used. Settings the author put on
+  single parts are kept, with a message.
+* Cut-outs and modifiers from Orca/Bambu files are kept. PrusaSlicer files that have them are refused, because
+  Orca would print them as solid plastic.
+* Multi-colour models print in one colour.
+* All parts are arranged together. If they don't fit on one plate it stops; pick one with `--plate N`.
+* Already-sliced files (`.gcode.3mf`) are refused: they only suit the printer they were made for.
+
 ## OctoPrint (octoprint-cli, Ender only)
 With `--printer ender3v2`, `--upload` runs `octoprint-cli connection connect` and `files upload <gcode>`;
 `--print` adds `print select <name>` and `print start`.

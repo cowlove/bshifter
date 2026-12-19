@@ -79,6 +79,7 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
 
 - **`dnp` and `slice.py --upload --print` move a real printer.** Only run them when Jim asks for that print.
 - Slicing without `--upload` is always safe: `slice.py foo.stl --outdir <temp dir>`.
+- `slice.py` also takes `.3mf` models (see README.md). `dnp.sh` still only handles OnShape's STLs.
 - To test dnp.sh without downloading or printing, use a copy in a temp dir:
   1. Copy dnp.sh, replacing the final `"$SCRIPT_DIR/slice.py"` with `echo WOULD RUN slice.py`.
      Check that the replacement worked before running it.

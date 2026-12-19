@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slice an STL with the OrcaSlicer CLI using stock presets; optionally send it to the printer.
+"""Slice an STL or 3MF with the OrcaSlicer CLI using stock presets; optionally send it to the printer.
 
 The Flashforge AD5X is the default; --printer ender3v2 slices for the Ender-3 V2 (via OctoPrint).
 
@@ -11,6 +11,7 @@ Usage:
   slice.py out/foo/foo.stl --upload         # send to the printer, do not start
   slice.py out/foo/foo.stl --upload --print # ...and start printing (moves the printer!)
   slice.py --list [--printer ender3v2]      # best-effort list of the printer's preset names
+  slice.py foo.3mf                          # its shapes, with our presets (see clean_3mf)
   slice.py foo.stl --material petg
   slice.py foo.stl --slot 2 --upload --print   # feed from IFS slot 2
   slice.py --cancel                         # AD5X: cancel the current print (no model needed)
@@ -183,6 +184,50 @@ def list_presets(profiles: Path, printer: str):
     for n in sorted(names):
         print(" ", n)
     print("(generic library filaments also work, e.g. 'Generic PETG @System')")
+
+
+def clean_3mf(src: Path, dst: Path):
+    """Copy a 3MF model without the printer/print settings and slicer identity it was saved with, so it slices
+    with our presets just like an STL. Otherwise Orca resets our overrides to stock for a project file, and
+    refuses files saved by a newer slicer. Part types (cut-outs, modifiers) and per-object settings are kept."""
+    keep = ("Metadata/model_settings.config", "Metadata/Slic3r_PE_model.config")
+    try:
+        zin = zipfile.ZipFile(src)
+    except zipfile.BadZipFile:
+        raise SystemExit(f"{src.name} is not a valid 3MF file")
+    meshes = colours = False
+    settings = ""
+    with zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            name = item.filename.lstrip("/")
+            if name.startswith("Metadata/") and name not in keep:
+                continue
+            data = zin.read(item)
+            if name.endswith(".model"):
+                meshes |= re.search(rb"<(\w+:)?triangle\s", data) is not None
+                colours |= b"paint_color=" in data or b"mmu_segmentation=" in data
+                head, sep, rest = data.partition(b"<resources")
+                data = re.sub(rb"<metadata\b[^>]*?(/>|>.*?</metadata>)", b"", head, flags=re.S) + sep + rest
+            elif name in keep:
+                settings += data.decode(errors="replace")
+            zout.writestr(name, data)
+    if not meshes:
+        raise SystemExit(f"{src.name} has no model in it, probably because it's already sliced (G-code only, for one "
+                         "particular printer). Use the original model instead.")
+    # PrusaSlicer's cut-outs/modifiers/support blockers: Orca would import them as solid parts
+    if re.search(r'key="volume_type" value="(?!ModelPart")|key="modifier" value="1"', settings):
+        raise SystemExit(f"{src.name} has PrusaSlicer cut-outs or modifiers, which would print as solid plastic. "
+                         "Open it in PrusaSlicer and export an STL instead.")
+    pairs = re.findall(r'key="([^"]+)" value="([^"]*)"', settings)
+    if colours or any(k == "extruder" and v not in ("", "0", "1") for k, v in pairs):
+        print("3mf: made for several colours; printing it all in one")
+    own = sorted({f"{k}={v}" for k, v in pairs if k in OBJECT_SETTINGS or k.startswith("support_")})
+    if own:
+        print(f"3mf: the file's own settings for some parts win over ours: {', '.join(own)}")
+
+
+OBJECT_SETTINGS = {"layer_height", "wall_loops", "enable_support", "sparse_infill_density", "sparse_infill_pattern",
+                   "top_shell_layers", "bottom_shell_layers", "brim_type", "outer_wall_speed", "inner_wall_speed"}
 
 
 def patch_project(src: Path, dst: Path, overrides: dict):
@@ -373,7 +418,8 @@ def octoprint(gcode: Path, do_print: bool):
 def main():
     sys.stdout.reconfigure(line_buffering=True)  # keep progress lines in order with errors when piped
     ap = argparse.ArgumentParser()
-    ap.add_argument("model", nargs="?", type=Path)
+    ap.add_argument("model", nargs="?", type=Path, help="an .stl or .3mf file")
+    ap.add_argument("--plate", type=int, metavar="N", help="which plate to slice, when the parts don't fit on one")
     ap.add_argument("--printer", choices=PRINTERS, default=DEFAULT_PRINTER,
                     help=f"which printer's stock presets to use (default: {DEFAULT_PRINTER})")
     ap.add_argument("--material", help="filament shortcut for the printer, e.g. pla, petg, tpu, abs (default: pla)")
@@ -460,6 +506,10 @@ def main():
     seed_datadir(profiles)
 
     model = args.model.resolve()
+    if not model.is_file():
+        ap.error(f"no such file: {args.model}")
+    if args.plate is not None and args.plate < 1:
+        ap.error("--plate starts at 1")
     # print orientation: --face-down wins, else PRINT_FACE_NORMAL recorded by render_check
     face_down = args.face_down
     report = model.parent / "report.json"
@@ -481,8 +531,15 @@ def main():
             ap.error(f"--set needs KEY=VALUE, got {kv!r}")
         overrides[k] = v
     outdir = (args.outdir or args.model.parent / "gcode").resolve()
+    if outdir / f"{model.stem}.3mf" == model:
+        ap.error("--outdir is the model's own folder, so the sliced .3mf would overwrite it")
     work = outdir / "work"
     work.mkdir(parents=True, exist_ok=True)
+    if model.suffix.lower() == ".3mf":
+        clean_3mf(model, work / "model.3mf")
+        model_in = work / "model.3mf"
+    else:
+        model_in = model
     for old in list(outdir.glob("plate_*")) + [outdir / "result.json"]:
         old.unlink(missing_ok=True)
 
@@ -506,7 +563,7 @@ def main():
                     "--load-filaments", str(work / "filament.json"),
                     *(["--ground-face-normal", face_down] if face_down else []),
                     "--arrange", "1", "--orient", "1" if args.orient else "0",
-                    "--export-3mf", proj.name, "--outputdir", str(work), str(model)]
+                    "--export-3mf", proj.name, "--outputdir", str(work), str(model_in)]
     if run(step1, work / "step1.log") != 0 or not proj.exists():
         print(f"SLICE FAILED (project step): {result_error(work)}\n  log: {work/'step1.log'}", file=sys.stderr)
         return 1
@@ -526,7 +583,7 @@ def main():
         overrides.setdefault("filament_colour", [ff_cfg["color"]])
     patch_project(resolved, patched, overrides)
 
-    step3 = orca + ["--datadir", str(DATADIR), "--slice", "0", "--export-statistics",
+    step3 = orca + ["--datadir", str(DATADIR), "--slice", str(args.plate or 0), "--export-statistics",
                     *(["--min-save", "--export-3mf", "plate_1.3mf"] if send_3mf else []),
                     "--outputdir", str(outdir), str(patched)]
     if not args.no_strict:
@@ -535,6 +592,11 @@ def main():
     gcodes = sorted(outdir.glob("plate_*.gcode"))
     if rc != 0 or not gcodes:
         print(f"SLICE FAILED: {result_error(outdir)}\n  log: {work/'step3.log'}", file=sys.stderr)
+        return 1
+
+    if len(gcodes) > 1:
+        print(f"SLICE FAILED: the parts need {len(gcodes)} plates. Print them one at a time with --plate 1 to "
+              f"--plate {len(gcodes)}", file=sys.stderr)
         return 1
 
     # one model per run -> rename plate_1.* to <model>.*
