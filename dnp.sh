@@ -13,7 +13,7 @@ SUPPORTS=tree        # _tree _normal _nosup
 INFILL=              # _infill30      empty = the preset's (15%)
 BRIM=no_brim         # _brim _nobrim
 SLOT=                # _slot1 .. _slot4   printer1's filament slot; empty = the one in ~/.config/flashforge-ad5x
-ORIENT=() #(--orient)    # Orca auto-orients the part; set to () to print as modelled
+ORIENT=()            # _orient _noorient   () = print as modelled; (--orient) = Orca auto-orients
 SEND=(--upload --print)   # () = slice only; (--upload) = upload without starting
 
 # Printers: filename word -> slice.py --printer name
@@ -51,6 +51,8 @@ apply_word() {
         brim)                   BRIM=outer_only ;;
         nobrim)                 BRIM=no_brim ;;
         slot[1-4])              SLOT=${t#slot} ;;
+        orient)                 ORIENT=(--orient) ;;
+        noorient)               ORIENT=() ;;
         pla|silk|petg|tpu|abs)  MATERIAL=$t ;;
         *) return 1 ;;
     esac
@@ -59,6 +61,7 @@ apply_word() {
 usage() {
     local p d_layer="${LAYER:-0.20 (slice.py default)}" d_infill="${INFILL:-preset default (15%)}"
     local d_temp="${TEMP:-filament preset default (Ender PLA: 200)}"
+    local d_orient="as modelled"; (( ${#ORIENT[@]} )) && d_orient="Orca auto-orients"
     cat <<EOF
 Usage: dnp [--help] [-word ...]
 
@@ -81,6 +84,7 @@ The same words with "-" instead of "_" on the command line override the name:
   _infill30                infill %, 0-100         ${d_infill}
   _brim _nobrim            brim                    ${BRIM}
   _slot1 .. _slot4         filament slot (printer1 only)  ${SLOT:-from ~/.config/flashforge-ad5x}
+  _orient _noorient        let Orca auto-orient    ${d_orient}
 
 _silk on printer2 is PLA with settings for better layer adhesion: ${SILK_TEMP}C (unless
 a temperature word is given), less fan, slower, 4 walls, looser supports.
@@ -93,7 +97,7 @@ EOF
     done
     cat <<EOF
 
-Always: Orca auto-orients the part. Sending: ${SEND[*]:-slice only}
+Sending: ${SEND[*]:-slice only}
 (printer1 needs ~/.config/flashforge-ad5x and LAN-only mode on; see slice.py).
 
 Unknown "_" words in the name are ignored, with a warning at the start and end of

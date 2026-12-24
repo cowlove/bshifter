@@ -93,7 +93,7 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
 ## State on 2026-12-18
 
 - Work is on branch `onshape-headless`, which isn't on the remote. The main branch is `main`.
-- Auto-orient is off (`ORIENT=()` in dnp.sh), but `dnp --help` still says "Always: Orca auto-orients the part".
+- Auto-orient is off by default (`ORIENT=()` in dnp.sh); `_orient` / `-orient` turns it on, `_noorient` off.
 
 ## Printer findings and untested areas
 
