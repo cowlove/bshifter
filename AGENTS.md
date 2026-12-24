@@ -72,7 +72,7 @@ PLA is the only material tested on real prints.
 - Uses the snap Firefox and geckodriver, and `stl_bbox` (from stl_cmd) to tell when the download is complete.
 - Read tab names with `textContent`, not `.text`, which collapses repeated spaces and made the lookup hang.
 
-`onshapeAPI.py` / `onshapeAPI.sh` (not in git as of 2026-12-18) export by Part Studio name through OnShape's REST API,
+`onshapeAPI.py` / `onshapeAPI.sh` export by Part Studio name through OnShape's REST API,
 without a browser. They follow the same last-line contract, with keys in `~/.config/onshape-api`. dnp.sh doesn't use them.
 
 ## Working safely
@@ -90,9 +90,9 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
   config with `ip = 127.0.0.1` (port 8898).
 - Logins, the printer's serial and its check code live in `~/.config`. Keep them out of this repo, which has a GitHub remote.
 
-## State on 2026-12-18
+## State on 2026-12-23
 
-- Work is on branch `onshape-headless`, which isn't on the remote. The main branch is `main`.
+- Work is on `main`, pushed to GitHub. `onshape-headless` was merged into it and is no longer needed.
 - Auto-orient is off by default (`ORIENT=()` in dnp.sh); `_orient` / `-orient` turns it on, `_noorient` off.
 
 ## Printer findings and untested areas
