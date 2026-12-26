@@ -6,7 +6,7 @@ cd "$SCRIPT_DIR"
 
 # ---- Defaults: edit these for one-off prints. "_" words in the filename override them. ----
 PRINTER=printer1     # _printer1 / _printer2 (see PRINTERS below)
-MATERIAL=pla         # _pla _silk _petg _tpu _abs
+MATERIAL=pla         # _pla _silk _petg _tpu _abs _ppgf (printer1 only)
 LAYER=               # _.12mm         empty = 0.20mm
 TEMP=                # _215C          empty = the filament preset's (Ender PLA: 200)
 SUPPORTS=tree        # _tree _normal _nosup
@@ -53,7 +53,7 @@ apply_word() {
         slot[1-4])              SLOT=${t#slot} ;;
         orient)                 ORIENT=(--orient) ;;
         noorient)               ORIENT=() ;;
-        pla|silk|petg|tpu|abs)  MATERIAL=$t ;;
+        pla|silk|petg|tpu|abs|ppgf) MATERIAL=$t ;;
         *) return 1 ;;
     esac
 }
@@ -78,6 +78,7 @@ The same words with "-" instead of "_" on the command line override the name:
   Word                     Sets                    Default (edit at the top of dnp.sh)
   _printer1 _printer2      printer                 ${PRINTER}
   _pla _silk _petg _tpu _abs  filament             ${MATERIAL}
+  _ppgf                    PP-GF, Orca's generic preset (printer1 only)
   _.12mm  (or _0.12mm)     layer height, mm        ${d_layer}
   _215C                    nozzle temperature, C   ${d_temp}
   _tree _normal _nosup     supports                ${SUPPORTS}
@@ -178,6 +179,11 @@ ARGS=(--printer "$SLICE_PRINTER" --material "$SLICE_MATERIAL" "${SILK_ARGS[@]}" 
 [[ -n $LAYER ]]  && ARGS+=(--layer "$LAYER")
 [[ -n $TEMP ]]   && ARGS+=(--temp "$TEMP")
 [[ -n $INFILL ]] && ARGS+=(--set "sparse_infill_density=$INFILL")
+
+# Before the Ender preheats: slice.py only has a PP-GF preset for the AD5X
+if [[ $MATERIAL == ppgf && $SLICE_PRINTER != ad5x ]]; then
+    echo "dnp: _ppgf is only set up for printer1 (ad5x), not $PRINTER; nothing sliced or printed" >&2; exit 1
+fi
 
 if [[ -n $SLOT && $SLICE_PRINTER != ad5x ]]; then
     echo "dnp: ignoring slot $SLOT: $PRINTER has no filament slots" >&2

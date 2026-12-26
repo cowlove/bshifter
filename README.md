@@ -31,7 +31,7 @@ It only needs the system Python. `~/src/build123d-investigation`'s Makefile uses
   every name against the packed presets before slicing, and checks the G-code header afterwards.
 * `--strict` is on, so slicer warnings such as "needs support" fail the run. Pass `--no-strict` to turn it off.
 * `--machine/--process/--filament` also accept a full preset JSON exported from the GUI.
-* Printers: `--printer ad5x` (default) or `--printer ender3v2`, with `--material pla|petg|tpu|abs`;
+* Printers: `--printer ad5x` (default) or `--printer ender3v2`, with `--material pla|petg|tpu|abs` (and `ppgf` on the AD5X);
   the `PRINTERS` table in `slice.py` holds each one's stock presets. `--upload` sends to OctoPrint (Ender) or the AD5X's
   LAN API (needs `~/.config/flashforge-ad5x` and LAN-only mode; see `flashforge()` in slice.py).
   On the AD5X, `--slot N` picks the IFS slot.
