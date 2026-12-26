@@ -54,6 +54,7 @@ DATADIR = ROOT / "tools/orca/data"  # isolated Orca config dir (doesn't touch ~/
 #   bed:       Orca bed type, or None to keep the machine's default
 #   tweaks:    changes this particular printer needs on top of its stock profile (see printer_overrides)
 #   upload:    how --upload sends the gcode ("octoprint", "flashforge" or None)
+#   nozzles:   --nozzle sizes other than 0.4, each replacing machine/process/layers/materials
 PRINTERS = {
     "ender3v2": dict(
         machine="Creality Ender-3 V2 0.4 nozzle",
@@ -75,6 +76,16 @@ PRINTERS = {
                    "tpu": "Flashforge TPU 95A @FF AD5X", "abs": "Flashforge ABS Basic @FF AD5X",
                    "pp": "Generic PP @System", "ppgf": "Generic PP-GF @System"},  # no Flashforge PP presets; Orca's generic ones
         bed="Textured PEI Plate",  # assumed; the default "Cool Plate" rejects PETG
+        nozzles={0.6: dict(  # all three presets have to match the nozzle, or line widths are wrong
+            machine="Flashforge AD5X 0.6 nozzle",
+            process="0.30mm Standard @FF AD5X 0.6 nozzle",
+            layers={0.18: "0.18mm Fine @FF AD5X 0.6 nozzle", 0.3: "0.30mm Standard @FF AD5X 0.6 nozzle",
+                    0.42: "0.42mm Draft @FF AD5X 0.6 nozzle"},
+            materials={"pla": "Flashforge PLA Basic @FF AD5X 0.6 nozzle",
+                       "petg": "Flashforge HS PETG @FF AD5X 0.6 nozzle",
+                       "tpu": "Flashforge TPU 95A @FF AD5X 0.6 nozzle",
+                       "abs": "Flashforge ABS Basic @FF AD5X 0.6 nozzle",
+                       "pp": "Generic PP @System", "ppgf": "Generic PP-GF @System"})},
         tweaks={},
         upload="flashforge"),  # stock firmware LAN API, see flashforge() and ~/.config/flashforge-ad5x
 }
@@ -424,6 +435,9 @@ def main():
     ap.add_argument("--printer", choices=PRINTERS, default=DEFAULT_PRINTER,
                     help=f"which printer's stock presets to use (default: {DEFAULT_PRINTER})")
     ap.add_argument("--material", help="filament shortcut for the printer, e.g. pla, petg, tpu, abs, pp, ppgf (AD5X) (default: pla)")
+    ap.add_argument("--nozzle", type=float, default=0.4,
+                    help="nozzle size, mm: picks the matching machine, process and filament presets "
+                         "(default 0.4; ad5x also 0.6)")
     ap.add_argument("--machine", help="stock preset name or exported JSON (default: the printer's)")
     ap.add_argument("--process", help="stock preset name or exported JSON (default: the printer's 0.20mm)")
     ap.add_argument("--filament", help="stock preset name or exported JSON (overrides --material)")
@@ -435,8 +449,8 @@ def main():
                          "e.g. -1,0,0 = on its -X side; default: PRINT_FACE_NORMAL from the model")
     ap.add_argument("--supports", choices=SUPPORTS, help="shortcut for the support settings")
     ap.add_argument("--layer", type=float, metavar="MM",
-                    help="layer height, 0.08-0.28; uses the printer's matching stock preset if it has one (Ender: "
-                         "0.12/0.15/0.20/0.24, AD5X: 0.16/0.20/0.24) unless --process is given, "
+                    help="layer height, 0.08-0.28 (0.6 nozzle: 0.42); uses the printer's matching stock preset if it has one (Ender: "
+                         "0.12/0.15/0.20/0.24, AD5X: 0.16/0.20/0.24, AD5X 0.6: 0.18/0.30/0.42) unless --process is given, "
                          "otherwise changes only the height")
     ap.add_argument("--temp", type=int, metavar="C",
                     help="nozzle temperature, all layers (default: the filament preset's; Ender PLA 200)")
@@ -455,6 +469,11 @@ def main():
     args = ap.parse_args()
 
     pr = PRINTERS[args.printer]
+    if args.nozzle != 0.4:
+        if args.nozzle not in pr.get("nozzles", {}):
+            ap.error(f"--nozzle {args.nozzle:g}: {args.printer} has presets for 0.4"
+                     + "".join(f", {n:g}" for n in pr.get("nozzles", {})))
+        pr = {**pr, **pr["nozzles"][args.nozzle]}
     if args.slot and (pr["upload"] != "flashforge" or not args.upload):
         ap.error("--slot needs --printer ad5x and --upload")
     if args.cancel or args.plate_clear:
@@ -485,8 +504,9 @@ def main():
         ap.error("model is required")
     if args.temp is not None and not 170 <= args.temp <= 260:
         ap.error("--temp must be 170-260 (C)")
-    if args.layer is not None and not 0.08 <= args.layer <= 0.28:
-        ap.error("--layer must be 0.08-0.28 (mm)")
+    max_layer = round(0.7 * args.nozzle, 2)  # 0.4 -> 0.28, 0.6 -> 0.42
+    if args.layer is not None and not 0.08 <= args.layer <= max_layer:
+        ap.error(f"--layer must be 0.08-{max_layer:g} (mm) for a {args.nozzle:g} nozzle")
     if args.material and args.material.lower() not in pr["materials"]:
         ap.error(f"--material for {args.printer}: one of {', '.join(pr['materials'])}")
     args.machine = args.machine or pr["machine"]

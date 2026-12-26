@@ -7,11 +7,13 @@ cd "$SCRIPT_DIR"
 # ---- Defaults: edit these for one-off prints. "_" words in the filename override them. ----
 PRINTER=printer1     # _printer1 / _printer2 (see PRINTERS below)
 MATERIAL=pla         # _pla _silk _petg _tpu _abs _pp _ppgf (_pp/_ppgf: printer1 only)
-LAYER=               # _.12mm         empty = 0.20mm
+LAYER=               # _.12mm         empty = the nozzle's standard (0.4: 0.20mm, 0.6: 0.30mm)
+NOZZLE=              # _nozzle4 _nozzle6   nozzle on the printer; empty = 0.4. _nozzle6: printer1 only
 TEMP=                # _215C          empty = the filament preset's (Ender PLA: 200)
 SUPPORTS=tree        # _tree _normal _nosup
 INFILL=              # _infill30      empty = the preset's (15%)
 BRIM=no_brim         # _brim _nobrim
+WALLS=               # _walls3        wall loops, 1-20; empty = the preset's (2)
 SLOT=                # _slot1 .. _slot4   printer1's filament slot; empty = the one in ~/.config/flashforge-ad5x
 ORIENT=()            # _orient _noorient   () = print as modelled; (--orient) = Orca auto-orients
 SEND=(--upload --print)   # () = slice only; (--upload) = upload without starting
@@ -51,6 +53,8 @@ apply_word() {
         brim)                   BRIM=outer_only ;;
         nobrim)                 BRIM=no_brim ;;
         slot[1-4])              SLOT=${t#slot} ;;
+        nozzle4|nozzle6)        NOZZLE=0.${t#nozzle} ;;
+        walls[1-9]|walls1[0-9]|walls20) WALLS=${t#walls} ;;
         orient)                 ORIENT=(--orient) ;;
         noorient)               ORIENT=() ;;
         pla|silk|petg|tpu|abs|pp|ppgf) MATERIAL=$t ;;
@@ -59,7 +63,7 @@ apply_word() {
 }
 
 usage() {
-    local p d_layer="${LAYER:-0.20 (slice.py default)}" d_infill="${INFILL:-preset default (15%)}"
+    local p d_layer="${LAYER:-standard for the nozzle (0.4: 0.20, 0.6: 0.30)}" d_infill="${INFILL:-preset default (15%)}"
     local d_temp="${TEMP:-filament preset default (Ender PLA: 200)}"
     local d_orient="as modelled"; (( ${#ORIENT[@]} )) && d_orient="Orca auto-orients"
     cat <<EOF
@@ -83,6 +87,8 @@ The same words with "-" instead of "_" on the command line override the name:
   _215C                    nozzle temperature, C   ${d_temp}
   _tree _normal _nosup     supports                ${SUPPORTS}
   _infill30                infill %, 0-100         ${d_infill}
+  _walls3                  wall loops, 1-20        ${WALLS:-preset default (2)}
+  _nozzle4 _nozzle6        nozzle size (_nozzle6: printer1 only)  ${NOZZLE:-0.4}
   _brim _nobrim            brim                    ${BRIM}
   _slot1 .. _slot4         filament slot (printer1 only)  ${SLOT:-from ~/.config/flashforge-ad5x}
   _orient _noorient        let Orca auto-orient    ${d_orient}
@@ -179,10 +185,16 @@ ARGS=(--printer "$SLICE_PRINTER" --material "$SLICE_MATERIAL" "${SILK_ARGS[@]}" 
 [[ -n $LAYER ]]  && ARGS+=(--layer "$LAYER")
 [[ -n $TEMP ]]   && ARGS+=(--temp "$TEMP")
 [[ -n $INFILL ]] && ARGS+=(--set "sparse_infill_density=$INFILL")
+[[ -n $WALLS ]]  && ARGS+=(--set "wall_loops=$WALLS")
+[[ -n $NOZZLE ]] && ARGS+=(--nozzle "$NOZZLE")
 
 # Before the Ender preheats: slice.py only has PP presets for the AD5X
 if [[ $MATERIAL == pp* && $SLICE_PRINTER != ad5x ]]; then
     echo "dnp: _$MATERIAL is only set up for printer1 (ad5x), not $PRINTER; nothing sliced or printed" >&2; exit 1
+fi
+
+if [[ ${NOZZLE:-0.4} != 0.4 && $SLICE_PRINTER != ad5x ]]; then
+    echo "dnp: _nozzle${NOZZLE#0.} is only set up for printer1 (ad5x), not $PRINTER; nothing sliced or printed" >&2; exit 1
 fi
 
 if [[ -n $SLOT && $SLICE_PRINTER != ad5x ]]; then

@@ -39,6 +39,9 @@ AD5X:
 - `slice.py --cancel` cancels the current print.
 - Allow about 7-8 minutes of levelling and heating before the first layer.
 - Tuned layer presets exist for 0.16, 0.20 and 0.24 mm; other heights use the 0.20 preset with only the height changed.
+- It has the stock 0.4 brass nozzle. A diamond nozzle is on order (2026-12-26), maybe a 0.6. `_nozzle6` /
+  `slice.py --nozzle 0.6` switches machine, process and filament presets together to Orca's AD5X 0.6 ones
+  (layers 0.18, 0.30 default, 0.42). Sliced only, not printed. Once the 0.6 is fitted, set `NOZZLE=0.6` in dnp.sh.
 
 Ender:
 - slice.py sets PLA to 200 C (stock is 220) and loads the UBL mesh after homing.
@@ -94,6 +97,7 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
 
 - Work is on `main`, pushed to GitHub. `onshape-headless` was merged into it and is no longer needed.
 - Auto-orient is off by default (`ORIENT=()` in dnp.sh); `_orient` / `-orient` turns it on, `_noorient` off.
+- `_walls<N>` (1-20) sets `wall_loops`; Jim prints functional parts and cares most about speed and strength.
 
 ## Printer findings and untested areas
 

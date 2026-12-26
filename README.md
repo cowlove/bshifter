@@ -35,6 +35,7 @@ It only needs the system Python. `~/src/build123d-investigation`'s Makefile uses
   the `PRINTERS` table in `slice.py` holds each one's stock presets. `--upload` sends to OctoPrint (Ender) or the AD5X's
   LAN API (needs `~/.config/flashforge-ad5x` and LAN-only mode; see `flashforge()` in slice.py).
   On the AD5X, `--slot N` picks the IFS slot.
+  `--nozzle 0.6` (AD5X only) uses Orca's AD5X 0.6 machine, process and filament presets together.
 * Setting overrides: `--supports tree|normal|off`, `--temp 210` (nozzle °C), `--layer 0.12` (mm), `--set key=value` (repeatable), or the model's
   `SLICE_SETTINGS`. Unknown keys are rejected, and the G-code header is checked to confirm they applied.
 
