@@ -106,8 +106,9 @@ without a browser. They follow the same last-line contract, with keys in `~/.con
   - AD5X: the bed type defaults to "Textured PEI Plate" because the machine default ("Cool Plate")
     rejects PETG. Not checked against the plate that actually ships with the printer.
   - TPU and ABS presets slice, but temperatures/retraction are unreviewed.
-  - AD5X, PP-GF (`_ppgf`): Orca's `Generic PP-GF @System` (no Flashforge preset), unchanged: 235 C, bed 55 C,
-    fan 100%. Jim uses packing tape on the bed for it. AD5X only: dnp.sh refuses it for the Ender.
+  - AD5X, PP (`_pp`) and PP-GF (`_ppgf`): Orca's `Generic PP @System` / `Generic PP-GF @System` (no Flashforge
+    presets), unchanged. Jim uses packing tape on the bed for PP. AD5X only: dnp.sh refuses them for the Ender.
+    The AD5X has a stock brass nozzle, so Jim isn't printing fibre-filled filament (PP-GF, PLA-CF, PETG-CF) for now.
 - **AD5X sending works** (first real print 2026-12-18, firmware 3.1.6). `flashforge()` in slice.py uses the
   stock firmware's LAN API (port 8898, only open in LAN-only mode), following the community docs at
   https://gitlab.com/parallel-7/flashforge-api-docs. Login is in `~/.config/flashforge-ad5x`.

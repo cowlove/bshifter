@@ -73,7 +73,7 @@ PRINTERS = {
                 0.24: "0.24mm Draft @FF AD5X"},
         materials={"pla": "Flashforge PLA Basic @FF AD5X", "petg": "Flashforge HS PETG @FF AD5X",
                    "tpu": "Flashforge TPU 95A @FF AD5X", "abs": "Flashforge ABS Basic @FF AD5X",
-                   "ppgf": "Generic PP-GF @System"},  # no Flashforge preset; Orca's generic one
+                   "pp": "Generic PP @System", "ppgf": "Generic PP-GF @System"},  # no Flashforge PP presets; Orca's generic ones
         bed="Textured PEI Plate",  # assumed; the default "Cool Plate" rejects PETG
         tweaks={},
         upload="flashforge"),  # stock firmware LAN API, see flashforge() and ~/.config/flashforge-ad5x
@@ -423,7 +423,7 @@ def main():
     ap.add_argument("--plate", type=int, metavar="N", help="which plate to slice, when the parts don't fit on one")
     ap.add_argument("--printer", choices=PRINTERS, default=DEFAULT_PRINTER,
                     help=f"which printer's stock presets to use (default: {DEFAULT_PRINTER})")
-    ap.add_argument("--material", help="filament shortcut for the printer, e.g. pla, petg, tpu, abs, ppgf (AD5X) (default: pla)")
+    ap.add_argument("--material", help="filament shortcut for the printer, e.g. pla, petg, tpu, abs, pp, ppgf (AD5X) (default: pla)")
     ap.add_argument("--machine", help="stock preset name or exported JSON (default: the printer's)")
     ap.add_argument("--process", help="stock preset name or exported JSON (default: the printer's 0.20mm)")
     ap.add_argument("--filament", help="stock preset name or exported JSON (overrides --material)")
